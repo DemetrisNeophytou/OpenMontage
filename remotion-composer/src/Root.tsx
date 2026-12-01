@@ -15,6 +15,7 @@ import { HeroTitle } from "./components/HeroTitle";
 import { ProductReveal, ProductRevealProps } from "./components/ProductReveal";
 import { CaptionOverlay, WordCaption } from "./components/CaptionOverlay";
 import { CollageBurst, CollageBurstProps } from "./CollageBurst";
+import { NeopolyShort, calculateNeopolyShortMetadata } from "./NeopolyShort";
 import { LyricOverlay, LyricOverlayProps, calculateLyricOverlayMetadata } from "./LyricOverlay";
 
 // ---------------------------------------------------------------------------
@@ -136,6 +137,16 @@ const calculateMetadata: CalculateMetadataFunction<ExplainerProps> = async ({
 export const Root: React.FC = () => {
   return (
     <>
+      <Composition
+        id="NeopolyShort"
+        component={NeopolyShort as any}
+        durationInFrames={30 * 30}
+        fps={30}
+        width={1080}
+        height={1920}
+        defaultProps={{ video: "", dur: 10, hook: "", words: [], endTitle: "" } as any}
+        calculateMetadata={calculateNeopolyShortMetadata as any}
+      />
       <Composition
         id="Explainer"
         component={Explainer}
