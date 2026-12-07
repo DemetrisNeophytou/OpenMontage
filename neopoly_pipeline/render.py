@@ -59,11 +59,16 @@ def src_pill(d,s,y=1440):
     f=F(MO,24); w=f.getlength(s)
     d.rounded_rectangle((CX-w/2-16,y,CX+w/2+16,y+42),8,fill=(245,239,228)); d.text((CX-w/2,y+6),s,font=f,fill=(90,80,70))
 
+_lc={}
 def low(fr,a,b,al):
-    o=Image.new('RGBA',(W,H),(0,0,0,0)); d=ImageDraw.Draw(o)
-    fa=fit(a,XB,66); ctext(d,1300,a,fa,WHITE+(255,))
-    if b: fb=fit(b,XB,66); ctext(d,1300+fa.size+14,b,fb,TERRA+(255,))
-    fr.alpha_composite(fade(o,al))
+    k=(a,b)
+    if k not in _lc:
+        o=Image.new('RGBA',(W,H),(0,0,0,0)); d=ImageDraw.Draw(o)
+        fa=fit(a,XB,66); ctext(d,1300,a,fa,WHITE+(255,))
+        if b: fb=fit(b,XB,66); ctext(d,1300+fa.size+14,b,fb,TERRA+(255,))
+        _lc[k]=o
+    o=_lc[k]
+    fr.alpha_composite(fade(o.copy(),al) if al<1 else o)
 
 def wash(fr,al): fr.alpha_composite(Image.new('RGBA',(W,H),BEIGE+(int(228*al),)))
 
@@ -121,16 +126,20 @@ def g_bignum(fr,t,c):
 
 GFX={'bars':g_bars,'compare':g_compare,'bignum':g_bignum}
 
+_cc={}
 def cover(fr,c,al):
     fr.paste(DARKIM,(0,0),TOPG)
+    if 'k' in _cc: fr.alpha_composite(fade(_cc['k'].copy(),al) if al<1 else _cc['k']); return
     o=Image.new('RGBA',(W,H),(0,0,0,0)); d=ImageDraw.Draw(o)
     if c.get('part'): d.text((108,40),c['part'],font=F(XB,30),fill=TERRA)
     ctext(d,88,c['top'],fit(c['top'],XB,38),WHITE)
     ctext(d,130,c['num'],fit(c['num'],XB,210),TERRA)
     if c.get('sub'): ctext(d,395,c['sub'],fit(c['sub'],XB,42),WHITE)
     ctext(d,1400,c['concept'],fit(c['concept'],IT,64),WHITE)
-    fr.alpha_composite(fade(o,al))
+    _cc['k']=o
+    fr.alpha_composite(fade(o.copy(),al) if al<1 else o)
 
+_pc={}
 class R:
     def __init__(s,plan,root):
         s.p=plan; s.root=root
@@ -158,7 +167,11 @@ class R:
                 if l['t0']<=t<l['t1']: low(fr,l['a'],l.get('b',''),ease((t-l['t0'])/0.2))
             for sp in P.get('sources',[]):
                 if sp['t0']<=t<sp['t1']:
-                    o=Image.new('RGBA',(W,H),(0,0,0,0)); src_pill(ImageDraw.Draw(o),sp['text'],1250 if any(l['t0']<=t<l['t1'] for l in P.get('lows',[])) else 1440); fr.alpha_composite(o)
+                    y=1250 if any(l['t0']<=t<l['t1'] for l in P.get('lows',[])) else 1440
+                    k=(sp['text'],y)
+                    if k not in _pc:
+                        o=Image.new('RGBA',(W,H),(0,0,0,0)); src_pill(ImageDraw.Draw(o),sp['text'],y); _pc[k]=o
+                    fr.alpha_composite(_pc[k])
         return fr.convert('RGB')
 
 def main():
@@ -166,10 +179,11 @@ def main():
     if len(sys.argv)>2 and sys.argv[2]=='test':
         for t in map(float,sys.argv[3:]): r.frame(t).resize((540,960)).save(os.path.join(root,f'test_{t}.jpg'),quality=80)
         return
-    out=os.path.join(root,'video.mp4')
-    p=subprocess.Popen(['ffmpeg','-v','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s',f'{W}x{H}','-r',str(FPS),'-i','-','-c:v','libx264','-preset','medium','-crf','18','-pix_fmt','yuv420p',out],stdin=subprocess.PIPE)
-    N=int(plan['end']*FPS)
-    for n in range(N):
+    N=int(plan['end']*FPS); a,b=0,N; out=os.path.join(root,'video.mp4')
+    if len(sys.argv)>3 and sys.argv[2]=='part':   # render.py plan.json part k n -> video_k.mp4 (concat later)
+        k,n_=int(sys.argv[3]),int(sys.argv[4]); a,b=N*k//n_,N*(k+1)//n_; out=os.path.join(root,f'video_{k}.mp4')
+    p=subprocess.Popen(['ffmpeg','-v','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s',f'{W}x{H}','-r',str(FPS),'-i','-','-c:v','libx264','-preset','veryfast','-crf','17','-pix_fmt','yuv420p',out],stdin=subprocess.PIPE)
+    for n in range(a,b):
         p.stdin.write(r.frame(n/FPS).tobytes())
         if n%300==0: print(n,'/',N,flush=True)
     p.stdin.close(); p.wait(); print('done',out)
