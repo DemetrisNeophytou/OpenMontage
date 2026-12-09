@@ -100,7 +100,7 @@ for n, g in enumerate(P.get('gfx', [])):
             JS.append(f'tl.from("#{gid} {sel}",{{y:30,opacity:0,duration:0.4,ease:"power3.out"}},{t0 + dt:.2f});') if sel[1:] in H[-1] else None
         hits.append(t0); fade_out(gid, t1)
     elif ty == 'formula':
-        clip(gid, t0, t1, 7, f'<div class="fcard"><div class="fname">{g["name"]}</div><div class="frac"><div class="fnum">{g["top"]}</div><div class="fbar"></div><div class="fden">{g["bottom"]}</div></div><div class="fsub">{g.get("sub", "")}</div></div>', 'gfx top')
+        clip(gid, t0, t1, 7, f'<div class="fcard"><div class="fname" style="{"font-size:56px" if len(g["name"]) > 10 else ""}">{g["name"]}</div><div class="frac"><div class="fnum">{g["top"]}</div><div class="fbar"></div><div class="fden">{g["bottom"]}</div></div><div class="fsub">{g.get("sub", "")}</div></div>', 'gfx top')
         JS += [f'tl.fromTo("#{gid} .fcard",{{y:-60,opacity:0}},{{y:0,opacity:1,duration:0.5,ease:"power3.out"}},{t0:.2f});',
                f'tl.fromTo("#{gid} .fbar",{{scaleX:0}},{{scaleX:1,duration:0.45,ease:"power2.inOut"}},{t0 + 0.25:.2f});',
                f'tl.from("#{gid} .fnum",{{y:20,opacity:0,duration:0.35}},{t0 + 0.35:.2f});',
@@ -134,7 +134,7 @@ for n, g in enumerate(P.get('gfx', [])):
         P.setdefault('_sparkle', t0); fade_out(gid, t1, 0.25)
 lp = P.get('loop')  # {"kicker":..., "num":...} -> fades back in over the last 0.55 s (seamless loop to the hook)
 if lp:
-    clip('loop', END - 0.55, END, 7, (f'<div class="kicker">{lp["kicker"]}</div>' if lp.get('kicker') else '') + f'<div class="mega">{lp["num"]}</div>', 'gfx top')
+    clip('loop', END - 0.55, END, 7, (f'<div class="kicker">{lp["kicker"]}</div>' if lp.get('kicker') else '') + f'<div class="mega{" small" if len(lp["num"]) > 5 else ""}">{lp["num"]}</div>', 'gfx top')
     JS.append(f'tl.fromTo("#loop",{{opacity:0}},{{opacity:1,duration:0.45}},{END - 0.55:.2f});')
 JS.append(f'tl.fromTo("#prog",{{scaleX:0}},{{scaleX:1,duration:{END},ease:"none"}},0);')
 for k in range(int(END * 12)):
@@ -171,17 +171,19 @@ mode = sys.argv[2] if len(sys.argv) > 2 else ''
 if mode == 'snap':
     at = ','.join(sys.argv[3:]) or '1,10,20,30'
     subprocess.run(HF + ['snapshot', '--at', at, '--no-end', '-o', os.path.join(ROOT, 'snaps')], cwd=OUT, env=ENV, check=True)
-elif mode == 'render':
+elif mode in ('render', 'mix'):   # mix = keep the rendered video.mp4, redo only the audio
     vid = os.path.join(ROOT, 'video.mp4')
-    subprocess.run(HF + ['render', '-f', '30', '-q', 'looks', '-o', vid], cwd=OUT, env=ENV, check=True)
+    if mode == 'render':
+        subprocess.run(HF + ['render', '-f', '30', '-q', 'looks', '-o', vid], cwd=OUT, env=ENV, check=True)
     # ---------- audio: voice + ducked bed + SFX, -14 LUFS ----------
     S = os.path.join(KIT, 'sfx')
     sfx = [('whoosh-short', t - 0.12, -27) for t in cuts] + [('impact-bass-1', t, -15) for t in hits] + [('click-soft', t, -17) for t in clicks]
     if '_sparkle' in P: sfx.append(('sparkle', P['_sparkle'], -20))
     sfx += [(s['f'], s['t'], s.get('db', -18)) for s in P.get('sfx', [])]
-    bed = os.path.join(ROOT, P['bed']) if P.get('bed') and not os.path.isabs(P['bed']) else (P.get('bed') or os.path.join(KIT, 'bed_default.wav'))
+    b = P.get('bed', 'neutral')   # serious | neutral | upbeat (kit/music, Higgsfield ElevenLabs Music 9 Dec 2026) or a file path
+    bed = os.path.join(KIT, 'music', b + '.mp3') if b in ('serious', 'neutral', 'upbeat') else (b if os.path.isabs(b) else os.path.join(ROOT, b))
     ins = ['-i', os.path.join(ROOT, P.get('voice', 'voice.mp3')), '-stream_loop', '-1', '-i', bed]
-    fl = [f'[1:a]atrim=0:{END},volume={P.get("bed_db", -27)}dB,afade=t=in:d=0.6,afade=t=out:st={END - 1.2}:d=1.2[bed]',
+    fl = [f'[1:a]atrim=0:{END},volume={P.get("bed_db", -22)}dB,afade=t=in:d=0.6,afade=t=out:st={END - 1.2}:d=1.2[bed]',
           f'[0:a]apad=whole_dur={END},asplit=2[v][vk]', '[bed][vk]sidechaincompress=threshold=0.03:ratio=4:attack=20:release=300[bedd]']
     lab = ['[v]', '[bedd]']
     for k, (f, t, db) in enumerate(sfx):
